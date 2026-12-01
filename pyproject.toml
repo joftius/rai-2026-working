@@ -1,0 +1,15 @@
+[project]
+name = "rai-2026-working"
+version = "0.1.0"
+requires-python = ">=3.10,<3.14"
+dependencies = [
+    "dowhy==0.14",
+    "networkx",
+    "numpy<2.5",  # discrete_aipw uses np.row_stack
+    "pandas",
+    "scipy",
+    "xgboost",
+]
+
+[dependency-groups]
+dev = ["ipykernel", "nbclient"]
