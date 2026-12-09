@@ -1,0 +1,13 @@
+reference,level,coverage,runs,mc_se
+Causal target,0,0.0,200,0.0
+Causal target,0.25,0.0,200,0.0
+Causal target,0.5,0.95,200,0.015411035007422448
+Causal target,0.75,0.0,200,0.0
+Causal target,1,0.0,200,0.0
+Causal target,Joint,0.0,200,0.0
+W-adjusted target,0,0.935,200,0.01743201078476031
+W-adjusted target,0.25,0.96,200,0.013856406460551024
+W-adjusted target,0.5,0.95,200,0.015411035007422448
+W-adjusted target,0.75,0.94,200,0.01679285562374667
+W-adjusted target,1,0.96,200,0.013856406460551024
+W-adjusted target,Joint,0.96,200,0.013856406460551024
