@@ -72,6 +72,31 @@ def _bin_average(predict, w_test, bins, nodes, weights):
     return averages
 
 
+def _tree_bin_average(model, w_test, bins):
+    """Average a fitted tree ensemble over uniform treatment bins."""
+    tree_nodes = model.get_booster().trees_to_dataframe()
+    # Treatment is the first model feature. With W fixed, predictions can
+    # change only at a split on that feature.
+    splits = np.unique(tree_nodes.loc[tree_nodes["Feature"] == "f0", "Split"])
+    covariates, inverse = np.unique(w_test, axis=0, return_inverse=True)
+    averages = np.empty((len(covariates), len(bins)))
+    for j, (lower, upper) in enumerate(bins):
+        boundaries = np.r_[lower, splits[(lower < splits) & (splits < upper)], upper]
+        widths = np.diff(boundaries)
+        midpoints = boundaries[:-1] + widths / 2
+        weights = widths / (upper - lower)
+        # Bound each prediction matrix even when every row has distinct W.
+        batch_size = max(1, 65_536 // len(midpoints))
+        for start in range(0, len(covariates), batch_size):
+            batch = covariates[start:start + batch_size]
+            inputs = np.column_stack((
+                np.tile(midpoints, len(batch)), np.repeat(batch, len(midpoints), axis=0),
+            ))
+            predictions = model.predict(inputs).reshape(len(batch), len(midpoints))
+            averages[start:start + len(batch), j] = predictions @ weights
+    return averages[inverse]
+
+
 def fit_aipw(
     w, a, y_star, *, a_levels=None, bins=None, density_bins=None, k=5,
     threshold=0.1, seed=None, normal_draws=50_000, quadrature_order=32,
@@ -83,6 +108,8 @@ def fit_aipw(
     right-open, with the largest endpoint included. density_bins sets the
     optional histogram edges for the conditional density, separately from the
     targets. W can be a vector or a matrix of numeric adjustment features.
+    Fitted trees are integrated over their treatment splits. quadrature_order
+    applies to supplied known nuisance functions.
     """
     # Guide 6, §4, step 1: take held-out explanatory rows and fixed predictions.
     w, a, y_star = map(np.asarray, (w, a, y_star))
@@ -145,16 +172,15 @@ def fit_aipw(
         fold_ids[test] = fold_id
         # Step 3: fit the nuisance models on the other folds, then predict here.
         if continuous:
-            mu = known_mu
-            if mu is None:
+            if known_mu is None:
                 outcome_model = XGBRegressor(n_jobs=1)
                 outcome_model.fit(np.column_stack((a[train], features[train])), y_star[train])
-
-                def mu(dose, covariates):
-                    return outcome_model.predict(np.column_stack((dose, covariates)))
-
-            mu_hat = _bin_average(mu, w[test], bins, nodes, weights)
-            residual = (y_star[test] - mu(a[test], w[test]))[:, None]
+                mu_hat = _tree_bin_average(outcome_model, features[test], bins)
+                mu_at_a = outcome_model.predict(np.column_stack((a[test], features[test])))
+            else:
+                mu_hat = _bin_average(known_mu, w[test], bins, nodes, weights)
+                mu_at_a = known_mu(a[test], w[test])
+            residual = (y_star[test] - mu_at_a)[:, None]
             if known_density is None:
                 density_edges = density_bins
                 if density_edges is None:
